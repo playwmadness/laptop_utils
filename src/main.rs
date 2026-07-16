@@ -9,6 +9,7 @@ use clap::{Args, Parser, ValueEnum};
 const FWTOOL: &str = "/usr/bin/framework_tool";
 const RYZENADJ: &str = "/usr/bin/ryzenadj";
 const POWERCTL: &str = "/usr/bin/powerprofilesctl";
+const IW: &str = "/usr/bin/iw";
 
 #[derive(Parser, Debug)]
 enum Cli {
@@ -26,7 +27,7 @@ impl Cli {
     }
 }
 
-#[derive(Args, Debug)]
+#[derive(Args, Debug, Default)]
 struct Config {
     #[arg(long, short, value_parser = clap::value_parser!(FanMode))]
     /// [possible values: auto, rpm:<N>, duty:<N>]
@@ -38,6 +39,15 @@ struct Config {
 
     #[arg(long, short)]
     profile: Option<Profile>,
+
+    #[arg(long, short)]
+    wifi_power_save: Option<Toggle>,
+}
+
+#[derive(ValueEnum, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+enum Toggle {
+    On,
+    Off,
 }
 
 #[derive(ValueEnum, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
@@ -48,6 +58,8 @@ enum Preset {
     Quiet,
     #[value(alias = "c")]
     Cool,
+    #[value(alias = "xc")]
+    ExtraCool,
     #[value(alias = "m")]
     Mid,
     #[value(alias = "h")]
@@ -64,36 +76,49 @@ impl Preset {
                 fans: Some(FanMode::Rpm(3000)),
                 temp: Some(45),
                 profile: Some(Profile::PowerSaver),
+                wifi_power_save: Some(Toggle::On),
             },
             Self::Quiet => Config {
                 fans: Some(FanMode::Rpm(3800)),
                 temp: Some(50),
                 profile: Some(Profile::PowerSaver),
+                wifi_power_save: Some(Toggle::On),
             },
             Self::Cool => Config {
                 fans: Some(FanMode::Rpm(4500)),
                 temp: Some(55),
                 profile: Some(Profile::PowerSaver),
+                wifi_power_save: Some(Toggle::On),
+            },
+            Self::ExtraCool => Config {
+                fans: Some(FanMode::Duty(65)),
+                temp: Some(50),
+                profile: Some(Profile::PowerSaver),
+                wifi_power_save: Some(Toggle::On),
             },
             Self::Mid => Config {
                 fans: Some(FanMode::Auto),
                 temp: Some(65),
                 profile: Some(Profile::Balanced),
+                wifi_power_save: Some(Toggle::On),
             },
             Self::Hot => Config {
                 fans: Some(FanMode::Auto),
                 temp: Some(95),
                 profile: Some(Profile::Performance),
+                wifi_power_save: Some(Toggle::Off),
             },
             Self::Crunch => Config {
                 fans: Some(FanMode::Duty(80)),
                 temp: Some(95),
                 profile: Some(Profile::Performance),
+                wifi_power_save: Some(Toggle::Off),
             },
             Self::ExtraCrunch => Config {
                 fans: Some(FanMode::Duty(100)),
                 temp: Some(95),
                 profile: Some(Profile::Performance),
+                wifi_power_save: Some(Toggle::Off),
             },
         }
     }
@@ -187,14 +212,35 @@ fn main() {
         fans,
         temp,
         profile,
+        wifi_power_save,
     } = Cli::parse().into_config();
 
-    if (fans.is_some() || temp.is_some()) && unsafe { libc::geteuid() } != 0 {
+    if (fans.is_some() || temp.is_some() || wifi_power_save.is_some())
+        && unsafe { libc::geteuid() } != 0
+    {
         eprintln!("Error: root privileges required");
         exit(1);
     }
 
     let mut fail = false;
+
+    if let Some(state) = wifi_power_save {
+        let state = match state {
+            Toggle::On => "on",
+            Toggle::Off => "off",
+        };
+        let res = Command::new(IW)
+            .args(["dev", "wlan0", "set", "power_save", state])
+            .env_clear()
+            .status()
+            .map(|x| x.success());
+        match res {
+            Err(ref err) => eprintln!("Failed to update wifi power_save state: {err}"),
+            Ok(false) => eprintln!("Failed to update wifi power_save state"),
+            Ok(true) => println!("Updated wifi power_save state to {state}"),
+        }
+        fail = fail || !res.unwrap_or_default();
+    }
 
     if let Some(fans) = fans {
         let mut cmd = Command::new(FWTOOL);
