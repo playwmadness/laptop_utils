@@ -230,6 +230,17 @@ fn main() {
 
     let mut fail = false;
 
+    macro_rules! check_res {
+        ($res:ident, $value:expr, $what:literal) => {
+            match $res {
+                Err(ref err) => eprintln!("Failed to update {}: {}", $what, err),
+                Ok(false) => eprintln!("Failed to update {}", $what),
+                Ok(true) => println!("Updated {} to {}", $what, $value),
+            }
+            fail = fail || !$res.unwrap_or_default();
+        };
+    }
+
     if let Some(state) = wifi_power_save {
         let state = match state {
             Toggle::On => "on",
@@ -240,12 +251,7 @@ fn main() {
             .env_clear()
             .status()
             .map(|x| x.success());
-        match res {
-            Err(ref err) => eprintln!("Failed to update wifi power_save state: {err}"),
-            Ok(false) => eprintln!("Failed to update wifi power_save state"),
-            Ok(true) => println!("Updated wifi power_save state to {state}"),
-        }
-        fail = fail || !res.unwrap_or_default();
+        check_res!(res, state, "wifi power_save state");
     }
 
     if let Some(fans) = fans {
@@ -258,12 +264,7 @@ fn main() {
         .env_clear()
         .status()
         .map(|x| x.success());
-        match res {
-            Err(ref err) => eprintln!("Failed to set fan duty: {err}"),
-            Ok(false) => eprintln!("Failed to set fan duty"),
-            Ok(true) => println!("Updated fan duty to {}", fans.pretty_string()),
-        }
-        fail = fail || !res.unwrap_or_default();
+        check_res!(res, fans.pretty_string(), "fan duty");
     }
 
     if let Some(temp) = temp {
@@ -273,12 +274,7 @@ fn main() {
             .env_clear()
             .status()
             .map(|x| x.success());
-        match res {
-            Err(ref err) => eprintln!("Failed to set tctl_temp: {err}"),
-            Ok(false) => eprintln!("Failed to set tctl_temp"),
-            Ok(true) => println!("Updated tctl_temp to {temp}"),
-        }
-        fail = fail || !res.unwrap_or_default();
+        check_res!(res, temp, "tctl_temp");
     }
 
     if let Some(profile) = profile {
@@ -288,12 +284,7 @@ fn main() {
             .uid(real_uid)
             .status()
             .map(|x| x.success());
-        match res {
-            Err(ref err) => eprintln!("Failed to set power profile: {err}"),
-            Ok(false) => eprintln!("Failed to set power profile"),
-            Ok(true) => println!("Updated power profile to {}", profile.str()),
-        }
-        fail = fail || !res.unwrap_or_default();
+        check_res!(res, profile.str(), "power profile");
     }
 
     if fail {
