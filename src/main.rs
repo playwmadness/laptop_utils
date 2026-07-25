@@ -12,6 +12,7 @@ const POWERCTL: &str = "/usr/bin/powerprofilesctl";
 const IW: &str = "/usr/bin/iw";
 
 #[derive(Parser, Debug)]
+#[command(arg_required_else_help = true)]
 struct Cli {
     #[command(flatten)]
     config: Config,
