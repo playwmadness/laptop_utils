@@ -12,18 +12,23 @@ const POWERCTL: &str = "/usr/bin/powerprofilesctl";
 const IW: &str = "/usr/bin/iw";
 
 #[derive(Parser, Debug)]
-enum Cli {
-    #[command(arg_required_else_help = true, alias = "c", alias = "conf")]
-    Config(Config),
-    #[command(arg_required_else_help = true, alias = "p")]
-    Preset { preset: Preset },
+struct Cli {
+    #[command(flatten)]
+    config: Config,
+    preset: Option<Preset>,
 }
 impl Cli {
-    const fn into_config(self) -> Config {
-        match self {
-            Cli::Config(config) => config,
-            Cli::Preset { preset } => preset.config(),
+    fn into_config(self) -> Config {
+        let Self { config: c, preset } = self;
+        let Some(p) = preset.map(Preset::config) else {
+            return c;
+        };
+        macro_rules! fuse {
+            ($($f:ident),*) => {
+                Config { $($f: c.$f.or(p.$f)),* }
+            };
         }
+        fuse!(fans, temp, profile, wifi_power_save)
     }
 }
 
